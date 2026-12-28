@@ -37,17 +37,16 @@ jobs:
       - name: Install Android SDK
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Perbaiki pengaturan Gradle
+      - name: Perbaiki struktur file dan plugin Gradle
         run: |
-          # Hapus "apply false" supaya plugin Android aktif
+          # 1. Pastikan plugin Android tidak memakai "apply false" di root
           if [ -f build.gradle.kts ]; then
             sed -i -E 's/id\("com\.android\.application"\).*/id("com.android.application") version "8.7.0"/g' build.gradle.kts
             sed -i -E 's/id\("org\.jetbrains\.kotlin\.android"\).*/id("org.jetbrains.kotlin.android") version "1.9.24"/g' build.gradle.kts
           fi
 
-          # Pastikan repository google() ada
-          if [ -f settings.gradle.kts ]; then
-            cat <<'EOF' > settings.gradle.kts
+          # 2. Pastikan settings.gradle.kts memakai google() dan tidak meng-include modul lain yang bentrok
+          cat <<'EOF' > settings.gradle.kts
           pluginManagement {
               repositories {
                   google()
@@ -64,6 +63,35 @@ jobs:
           }
           rootProject.name = "AM-TO-CAPCUT-CONVERTER"
           EOF
+
+          # 3. Hapus app/build.gradle.kts jika tadi sempat terbuat dan bikin bentrok
+          rm -f app/build.gradle.kts
+
+          # 4. Cari AndroidManifest.xml di mana pun, lalu salin ke src/main/AndroidManifest.xml
+          mkdir -p src/main
+          MANIFEST=$(find . -maxdepth 5 -name "AndroidManifest.xml" -not -path "*/build/*" | head -n 1)
+          if [ -n "$MANIFEST" ] && [ "$MANIFEST" != "./src/main/AndroidManifest.xml" ]; then
+            cp "$MANIFEST" src/main/AndroidManifest.xml
+          elif [ ! -f src/main/AndroidManifest.xml ]; then
+            # Kalau benar-benar tidak ada manifest, buat minimal agar build tetap jalan
+            cat <<'EOF' > src/main/AndroidManifest.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <application android:label="AM TO CAPCUT">
+              </application>
+          </manifest>
+          EOF
+          fi
+
+          # 5. Kalau kode & resource ada di app/src/main, salin ke src/main
+          if [ -d app/src/main/java ] && [ ! -d src/main/java ]; then
+            cp -r app/src/main/java src/main/java
+          fi
+          if [ -d app/src/main/kotlin ] && [ ! -d src/main/java ]; then
+            cp -r app/src/main/kotlin src/main/java
+          fi
+          if [ -d app/src/main/res ] && [ ! -d src/main/res ]; then
+            cp -r app/src/main/res src/main/res
           fi
 
       - name: Build APK
