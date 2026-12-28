@@ -9,8 +9,19 @@ workflows:
       - name: Build APK
         script: |
           set -e
+          # 1. Buat Gradle Wrapper
           gradle wrapper --gradle-version 8.10.2
           chmod +x gradlew
+
+          # 2. Suntikkan versi AGP ke build.gradle.kts
+          sed -i 's/id("com.android.application")/id("com.android.application") version "8.7.0" apply false/' build.gradle.kts
+
+          # 3. Pastikan google() ada di settings.gradle.kts
+          if ! grep -q "google()" settings.gradle.kts; then
+            sed -i 's/pluginManagement {/pluginManagement {\n    repositories {\n        google()\n        mavenCentral()\n        gradlePluginPortal()\n    }/' settings.gradle.kts
+          fi
+
+          # 4. Jalankan build
           ./gradlew assembleDebug --no-daemon
     artifacts:
       - app/build/outputs/**/*.apk
